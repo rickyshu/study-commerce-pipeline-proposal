@@ -1,0 +1,2 @@
+# Host-only XLSX preparation; the execution container does not need this package.
+openpyxl==3.1.5

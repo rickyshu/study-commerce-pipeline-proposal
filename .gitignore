@@ -1,0 +1,11 @@
+artifacts/
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+data/*.zip
+data/*.xlsx
+data/prepared/
+data/*.download
+.env
+.env.*
