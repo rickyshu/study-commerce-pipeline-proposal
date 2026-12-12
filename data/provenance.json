@@ -1,0 +1,22 @@
+{
+  "source_url": "https://archive.ics.uci.edu/static/public/352/online%2Bretail.zip",
+  "source_page": "https://archive.ics.uci.edu/dataset/352/online+retail",
+  "doi": "10.24432/C5BW33",
+  "license": "CC BY 4.0",
+  "xlsx_sha256": "43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d",
+  "selection": "first 10000 data rows in worksheet order; not a representative random sample",
+  "original_profile": {
+    "rows": 541909,
+    "cancellation_rows": 9288,
+    "missing_Description": 1454,
+    "missing_CustomerID": 135080,
+    "nonpositive_price_rows": 2517
+  },
+  "sample_profile": {
+    "rows": 10000,
+    "cancellation_rows": 100,
+    "missing_customer_id": 2291
+  },
+  "public_sample_policy": "unchanged selected rows with null CustomerID and positive UnitPrice; at most one per event category",
+  "events_sha256": "f0caed297f98892f5953c9ce8c78216caab3c0b23594681cffa2dc2b8c089a41"
+}

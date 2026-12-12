@@ -1,0 +1,13 @@
+{
+  "started_at": "2026-12-12T05:54:20.185192+00:00",
+  "requested_count": 10000,
+  "saved_count": 10000,
+  "failed_count": 0,
+  "scanned_count": 541909,
+  "output": "prepared/events.jsonl (relative to data directory)",
+  "python_version": "3.12.15",
+  "status": "success",
+  "source_mode": "cached_archive",
+  "finished_at": "2026-12-12T05:54:37.545428+00:00",
+  "elapsed_seconds": 17.361
+}
