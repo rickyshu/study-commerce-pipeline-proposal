@@ -12,7 +12,7 @@ python3.12 -m venv .venv
 .venv/bin/python scripts/prepare_data.py --limit 10000 --log-file artifacts/session2-collection.json
 ```
 
-openpyxl은 requirements-data.txt의 3.1.5로 고정합니다. 이번 실제 실행 환경은 Python 3.12.15, macOS 15.2 ARM64입니다. 이관 검증에는 기존 로컬 가상환경의 Python을 재사용했으며, 새 가상환경 설치 명령 자체를 다시 실행한 것은 아닙니다.
+openpyxl은 requirements-data.txt의 3.1.5로 고정합니다. 이번 실제 실행 환경은 Python 3.12.15, macOS 15.2 ARM64입니다. 실제 실행은 이미 설치된 Python 가상환경을 사용했습니다. 위의 새 가상환경 생성·설치 명령 자체를 이번 실행에서 다시 수행한 것은 아닙니다.
 
 ZIP이 없으면 공식 파일을 다운로드하고, 있으면 재사용합니다. XLSX가 없으면 ZIP에서 추출합니다. 이번에는 기존 원본 사본을 이 저장소의 Git 제외 data/에 두고 실행했으며 신규 네트워크 다운로드를 검증하지 않았습니다.
 
