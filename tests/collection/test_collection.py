@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 spec = importlib.util.spec_from_file_location("prepare_data", Path(__file__).resolve().parents[2] / "scripts/prepare_data.py")
 module = importlib.util.module_from_spec(spec)
@@ -40,6 +40,7 @@ class CollectionTests(unittest.TestCase):
         lines = (self.data / "prepared/events.jsonl").read_text().splitlines()
         self.assertEqual(len(lines), result["saved_count"])
         self.assertEqual(result["failed_count"], 0)
+        self.assertEqual(result["cancellation_count"], 1)
         self.assertEqual(result["source_mode"], "cached_archive")
         self.assertEqual(json.loads(self.log.read_text())["status"], "success")
         self.assertGreaterEqual(result["elapsed_seconds"], 0)
@@ -48,11 +49,43 @@ class CollectionTests(unittest.TestCase):
         self.assertIsNone(samples["sale"]["customer_id"])
         self.assertIn(samples["sale"], [json.loads(line) for line in lines])
 
-    def test_failed_selection_preserves_previous_output_and_logs_failure(self):
+    def test_zero_cancellations_in_selected_rows_succeeds(self):
+        with patch.object(module, "EXPECTED_XLSX_SHA256", self.digest):
+            result = module.collect(1, self.data, self.log)
+        rows = [json.loads(line) for line in (self.data / "prepared/events.jsonl").read_text().splitlines()]
+        self.assertEqual(len(rows), 1)
+        self.assertFalse(rows[0]["invoice_no"].startswith("C"))
+        self.assertEqual((result["status"], result["saved_count"], result["failed_count"]), ("success", 1, 0))
+        self.assertEqual(json.loads(self.log.read_text())["cancellation_count"], 0)
+        profile = json.loads((self.data / "provenance.json").read_text())
+        self.assertEqual(profile["sample_profile"]["cancellation_rows"], 0)
+        self.assertEqual(profile["original_profile"]["cancellation_rows"], 1)
+
+    def test_source_without_cancellations_succeeds(self):
+        xlsx = self.data / "Online Retail.xlsx"
+        book = load_workbook(xlsx)
+        book.active["A3"] = "536366"
+        book.active["D3"] = 1
+        book.save(xlsx)
+        book.close()
+        digest = hashlib.sha256(xlsx.read_bytes()).hexdigest()
+        with patch.object(module, "EXPECTED_XLSX_SHA256", digest):
+            result = module.collect(2, self.data, self.log)
+        rows = (self.data / "prepared/events.jsonl").read_text().splitlines()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual((result["status"], result["failed_count"], result["cancellation_count"]), ("success", 0, 0))
+        self.assertEqual(json.loads(self.log.read_text())["cancellation_count"], 0)
+        profile = json.loads((self.data / "provenance.json").read_text())
+        self.assertEqual(profile["original_profile"]["cancellation_rows"], 0)
+        self.assertEqual(profile["sample_profile"]["cancellation_rows"], 0)
+
+    def test_conversion_failure_preserves_previous_output_and_logs_failure(self):
         target = self.data / "prepared/events.jsonl"
         target.parent.mkdir()
         target.write_text("previous successful output\n")
-        with patch.object(module, "EXPECTED_XLSX_SHA256", self.digest):
+        with patch.object(module, "EXPECTED_XLSX_SHA256", self.digest), patch.object(
+            module, "text", side_effect=ValueError("Simulated row conversion failure")
+        ):
             with self.assertRaises(ValueError):
                 module.collect(1, self.data, self.log)
         self.assertEqual(target.read_text(), "previous successful output\n")

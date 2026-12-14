@@ -87,12 +87,11 @@ def prepare(limit, data=None, metrics=None):
                 # Full local output retains source fields and is excluded from Git.
                 if event["customer_id"] is None and row["UnitPrice"] is not None and Decimal(str(row["UnitPrice"])) > 0:
                     examples.setdefault("cancellation" if is_cancel else "sale", event)
-        if sample_profile["cancellation_rows"] == 0:
-            raise ValueError("Sample has no cancellations; increase --limit")
         if not examples:
             raise ValueError("No customer-ID-free public sample; increase --limit")
         temporary_output.replace(output)
-        metrics.update(saved_count=sample_profile["rows"], scanned_count=profile["rows"])
+        metrics.update(saved_count=sample_profile["rows"], scanned_count=profile["rows"],
+                       cancellation_count=sample_profile["cancellation_rows"])
     finally:
         book.close()
         temporary_output.unlink(missing_ok=True)
@@ -114,7 +113,7 @@ def collect(limit=10000, data=None, log_file=None):
     data = Path(data) if data is not None else ROOT / "data"
     log_file = Path(log_file) if log_file is not None else ROOT / "artifacts/collection-last.json"
     metrics = {"started_at": datetime.now(timezone.utc).isoformat(), "requested_count": limit,
-               "saved_count": 0, "failed_count": 0, "scanned_count": 0,
+               "saved_count": 0, "failed_count": 0, "scanned_count": 0, "cancellation_count": 0,
                "output": "prepared/events.jsonl (relative to data directory)",
                "python_version": platform.python_version(), "status": "running"}
     try:

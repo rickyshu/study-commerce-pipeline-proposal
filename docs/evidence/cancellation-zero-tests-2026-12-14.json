@@ -1,0 +1,44 @@
+{
+  "verification_date_kst": "2026-12-14",
+  "input": "synthetic Excel fixtures in temporary directories; not the UCI collection run",
+  "command": "python -m unittest discover -s tests/collection -v",
+  "test_count": 5,
+  "result": "OK",
+  "zero_cancellation_success_runs": [
+    {
+      "started_at": "2026-12-14T09:48:01.174946+00:00",
+      "requested_count": 2,
+      "saved_count": 2,
+      "failed_count": 0,
+      "scanned_count": 2,
+      "cancellation_count": 0,
+      "output": "prepared/events.jsonl (relative to data directory)",
+      "python_version": "3.12.15",
+      "status": "success",
+      "source_mode": "cached_archive",
+      "finished_at": "2026-12-14T09:48:01.177427+00:00",
+      "elapsed_seconds": 0.002
+    },
+    {
+      "started_at": "2026-12-14T09:48:01.186912+00:00",
+      "requested_count": 1,
+      "saved_count": 1,
+      "failed_count": 0,
+      "scanned_count": 2,
+      "cancellation_count": 0,
+      "output": "prepared/events.jsonl (relative to data directory)",
+      "python_version": "3.12.15",
+      "status": "success",
+      "source_mode": "cached_archive",
+      "finished_at": "2026-12-14T09:48:01.188849+00:00",
+      "elapsed_seconds": 0.002
+    }
+  ],
+  "checks": [
+    "selected rows without cancellations are saved with count 0 even when the full source has a cancellation",
+    "a source containing only sales is saved with cancellation count 0",
+    "mixed sale/cancellation count is logged as 1",
+    "simulated row conversion failure preserves previous JSONL and removes partial output",
+    "source checksum failure is logged"
+  ]
+}
