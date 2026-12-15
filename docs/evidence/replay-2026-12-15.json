@@ -1,0 +1,121 @@
+{
+  "date_kst": "2026-12-15",
+  "uci_steps": [
+    "pause producer",
+    "resume producer",
+    "pause consumer",
+    "resume consumer",
+    "resend",
+    "consume replay"
+  ],
+  "uci": [
+    {
+      "topic": "retail.events.v1",
+      "confirmed": 6500,
+      "received": 0,
+      "unique_ids": 0,
+      "rejected": 0,
+      "accepted_unique": 0,
+      "conflicts": 0
+    },
+    {
+      "topic": "retail.events.v1",
+      "confirmed": 10000,
+      "received": 0,
+      "unique_ids": 0,
+      "rejected": 0,
+      "accepted_unique": 0,
+      "conflicts": 0
+    },
+    {
+      "topic": "retail.events.v1",
+      "confirmed": 10000,
+      "received": 3000,
+      "unique_ids": 2967,
+      "rejected": 2,
+      "accepted_unique": 2965,
+      "conflicts": 0
+    },
+    {
+      "topic": "retail.events.v1",
+      "confirmed": 10000,
+      "received": 10000,
+      "unique_ids": 9804,
+      "rejected": 46,
+      "accepted_unique": 9758,
+      "conflicts": 0
+    },
+    {
+      "topic": "retail.events.v1",
+      "confirmed": 20000,
+      "received": 10000,
+      "unique_ids": 9804,
+      "rejected": 46,
+      "accepted_unique": 9758,
+      "conflicts": 0
+    },
+    {
+      "topic": "retail.events.v1",
+      "confirmed": 20000,
+      "received": 20000,
+      "unique_ids": 9804,
+      "rejected": 92,
+      "accepted_unique": 9758,
+      "conflicts": 0
+    }
+  ],
+  "synthetic_steps": [
+    "ACK before progress exception",
+    "send both files",
+    "resume completed batch",
+    "DB before offset exception",
+    "consume again"
+  ],
+  "synthetic": [
+    {
+      "topic": "retail.demo.ce8b87054e",
+      "confirmed": 0,
+      "received": 0,
+      "unique_ids": 0,
+      "rejected": 0,
+      "accepted_unique": 0,
+      "conflicts": 0
+    },
+    {
+      "topic": "retail.demo.ce8b87054e",
+      "confirmed": 4,
+      "received": 0,
+      "unique_ids": 0,
+      "rejected": 0,
+      "accepted_unique": 0,
+      "conflicts": 0
+    },
+    {
+      "topic": "retail.demo.ce8b87054e",
+      "confirmed": 4,
+      "received": 0,
+      "unique_ids": 0,
+      "rejected": 0,
+      "accepted_unique": 0,
+      "conflicts": 0
+    },
+    {
+      "topic": "retail.demo.ce8b87054e",
+      "confirmed": 4,
+      "received": 5,
+      "unique_ids": 3,
+      "rejected": 0,
+      "accepted_unique": 3,
+      "conflicts": 0
+    },
+    {
+      "topic": "retail.demo.ce8b87054e",
+      "confirmed": 4,
+      "received": 5,
+      "unique_ids": 3,
+      "rejected": 0,
+      "accepted_unique": 3,
+      "conflicts": 0
+    }
+  ]
+}

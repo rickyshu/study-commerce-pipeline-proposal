@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+if [ ! -e .env.stream ]; then
+  (umask 077; printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env.stream)
+fi
+exec docker compose --env-file .env.stream "$@"

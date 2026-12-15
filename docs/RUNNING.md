@@ -1,3 +1,5 @@
+> 이 문서는 2차시 기준입니다. 현재 경로는 [3차시 실행](../README.md)과 [메시지 명세 및 복구 설계](STREAM.md)를 참고하세요.
+
 # 2차시 수집 실행 방법
 
 이 저장소는 현재 Python으로 공개 Excel을 읽어 JSONL 파일을 저장하는 경로를 포함합니다. Docker·Kafka·Spark·Airflow·DB·AWS는 이 단계에 필요하지 않습니다. 기존 발표의 전체 파이프라인은 [1차시 구상안](SESSION1_PROPOSAL.md)에 보존하고 후속 연결 계획으로 구분합니다.

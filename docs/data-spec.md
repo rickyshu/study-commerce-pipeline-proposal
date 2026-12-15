@@ -1,3 +1,5 @@
+> 이 문서는 2차시 기준입니다. 현재 경로는 [3차시 실행](../README.md)과 [메시지 명세 및 복구 설계](STREAM.md)를 참고하세요.
+
 # 2차시 데이터 명세서 · 저장 JSONL
 
 대상은 `scripts/prepare_data.py`가 `data/prepared/events.jsonl`에 저장한 데이터입니다. JSONL은 줄마다 JSON 객체 하나를 적는 텍스트 파일이며 이 단계에는 Kafka·Spark·DB가 필요하지 않습니다. XLSX는 입력 파일이고 JSONL은 변환한 저장 결과입니다.

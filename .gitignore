@@ -9,3 +9,8 @@ data/prepared/
 data/*.download
 .env
 .env.*
+
+data/raw/
+data/stream/
+*.xlsx
+*.jsonl

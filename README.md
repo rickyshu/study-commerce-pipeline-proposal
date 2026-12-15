@@ -1,4 +1,70 @@
-# 거래·취소 데이터 정합성 검증 파이프라인
+# 거래 데이터 수집과 재전송 검증
+
+[두 파이프라인 비교와 체크포인트 선택](docs/STREAM.md) · [비교 그림 HTML](docs/compare.html) · [실행 기록](docs/evidence/replay-2026-12-15.json)
+
+## 3차시 · 실제 실행 경로
+
+```mermaid
+flowchart LR
+ X[Excel] --> J[파일별 JSONL] --> P[Python Producer] --> K[Kafka retail.events.v1]
+ K --> C[Python Consumer] --> R[(PostgreSQL receipts)]
+ C --> E[(PostgreSQL events)]
+ P -. ACK 확인 .-> T[(PostgreSQL progress)]
+ C -. DB 저장 후 .-> O[Kafka offset]
+```
+
+실선은 데이터가 이동하는 방향이고 점선은 재시작 위치를 기록하는 방향입니다. 주문번호 invoice_no를 Kafka key로 지정해 같은 주문의 상품을 같은 파티션으로 보냅니다. 파티션 수는 3개입니다. event_id는 주문번호·상품코드·거래시각·수량·단가를 표준화한 값으로 계산합니다. 파일·행 번호·실행 회차는 ID에 포함하지 않습니다.
+
+### 2026-12-15 로컬 측정 결과
+
+UCI Online Retail 첫 10,000행을 같은 토픽으로 두 번 보냈습니다. 각 행의 숫자는 누적값입니다.
+
+| 시점 | 전송 확인 | 수신 저장 | 수신 고유 ID | 품질 제외 행 | 정상 고유 저장 |
+|---|---:|---:|---:|---:|---:|
+| 최초 | 10,000 | 10,000 | 9,804 | 46 | 9,758 |
+| 재전송 후 | 20,000 | 20,000 | 9,804 | 92 | 9,758 |
+
+receipts는 토픽·파티션·위치가 같은 메시지를 한 번만 기록합니다. events는 품질 검사를 통과한 토픽·event_id 조합을 한 번만 저장합니다. 최초부터 거래 내용이 겹치는 추가 행이 196건 있습니다. 실제 별개 거래 여부가 불명확해 수신 기록을 보존합니다. 두 회차 모두 같은 ID의 내용 충돌은 0건이었습니다.
+
+### 재현 방법
+
+Python 3.12, Docker Compose v2 이상, OpenSSL이 있는 로컬 환경에서 저장소 루트 기준으로 실행합니다. 원본이 없으면 아래 2차시 수집 명령으로 data/Online Retail.xlsx를 먼저 준비합니다. 해당 단계의 예전 ID는 Kafka에서 사용하지 않습니다.
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements-stream.txt
+scripts/local-compose up -d --wait
+.venv/bin/python scripts/stream.py send --pause-after 6500
+.venv/bin/python scripts/stream.py send
+.venv/bin/python scripts/stream.py consume --pause-after 3000
+.venv/bin/python scripts/stream.py consume
+.venv/bin/python scripts/stream.py send --batch second
+.venv/bin/python scripts/stream.py consume
+.venv/bin/python scripts/stream.py report
+```
+
+처음 실행한 토픽을 기준으로 합니다. 6,500건에서 Producer를 종료하고 재개했으며 Consumer도 3,000건 저장 후 종료하고 재개했습니다. 같은 회차는 이어받고, 새 회차 이름은 같은 입력을 다시 보냅니다. 다른 실험은 모든 명령에 동일한 새 토픽 옵션(예: `--topic retail.trial2`)을 지정합니다. Consumer는 10초 동안 새 메시지가 없고 끝까지 읽었다면 종료합니다.
+
+```bash
+# 여러 파일 예시. 파일당 첫 10,000행, --limit 0은 전체
+.venv/bin/python scripts/stream.py send data/raw/*.xlsx --topic retail.files --rate 100
+.venv/bin/python scripts/stream.py consume --topic retail.files
+# 오프라인 검사와 별도 토픽의 실제 복구 실험
+.venv/bin/python -m unittest discover -s tests/collection -v
+.venv/bin/python -m unittest discover -s tests/stream -v
+.venv/bin/python tests/stream/recovery_demo.py
+# 볼륨을 유지하며 이 프로젝트만 정지
+scripts/local-compose stop
+```
+
+복구 실험은 합성 Excel 두 파일에 A·B와 B·D를 넣고 실제 브로커 응답 뒤와 DB 저장 뒤에 각각 예외를 일으킵니다. 새 전송 위치와 기존 위치 재처리의 차이를 검증합니다. 실제 네트워크 차단, 장시간 부하, 다중 브로커 장애, Spark·Parquet 재연결과 BI는 후속 범위입니다.
+
+로컬 전용 단일 Kafka 3.9.1과 PostgreSQL 16을 각각 127.0.0.1의 19092와 15432에 연결합니다. 초기 암호는 .env.stream에 생성되며 기존 DB 볼륨을 사용하는 동안 유지해야 합니다. 원본, data/stream, 환경 파일, 로컬 로그는 공개 대상에서 제외합니다. 운영 전에는 권한 분리, 인증·암호화, 백업과 보존 정책이 필요합니다.
+
+---
+
+## 2차시 · 아래는 당시 수집 방식과 실행 기록입니다
+
 
 거래·취소 기록을 수집·정제하고, 재전송·재처리해도 날짜·국가·상품별 금액이 중복 반영되지 않는 배치 파이프라인을 목표로 합니다.
 
