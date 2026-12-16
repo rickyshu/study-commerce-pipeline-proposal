@@ -1,8 +1,14 @@
 # 거래 데이터 수집과 재전송 검증
 
+같은 거래를 두 번 전송해도 분석에 사용할 고유 기록이 늘어나지 않는지 검증합니다. 로컬에서 Excel 10,000행을 Kafka로 두 번 보내고 PostgreSQL에 저장했습니다. **수신 이력은 20,000건으로 늘었고, 품질 검사를 통과한 고유 ID는 9,758개로 유지됐습니다.**
+
+[현재 실행 경로](#현재-실행-경로) · [로컬 확장 계획](#로컬-확장-계획) · [재현 방법](#재현-방법) · [2차시 수집 기록](#2차시-수집-기록)
+
 [두 파이프라인 비교와 체크포인트 선택](docs/STREAM.md) · [비교 그림 HTML](docs/compare.html) · [실행 기록](docs/evidence/replay-2026-12-15.json)
 
-## 3차시 · 실제 실행 경로
+## 현재 실행 경로
+
+3차시에는 로컬 Docker Compose로 Kafka와 PostgreSQL을 실행하고, 터미널에서 Python의 `send`와 `consume`을 차례로 실행했습니다. [파일 변환 코드](scripts/events.py)가 Excel에서 전송용 JSONL을 만들고 [전송·수신 코드](scripts/stream.py)가 메시지를 주고받습니다.
 
 ```mermaid
 flowchart LR
@@ -26,7 +32,83 @@ UCI Online Retail 첫 10,000행을 같은 토픽으로 두 번 보냈습니다. 
 
 receipts는 토픽·파티션·위치가 같은 메시지를 한 번만 기록합니다. events는 품질 검사를 통과한 토픽·event_id 조합을 한 번만 저장합니다. 최초부터 거래 내용이 겹치는 추가 행이 196건 있습니다. 실제 별개 거래 여부가 불명확해 수신 기록을 보존합니다. 두 회차 모두 같은 ID의 내용 충돌은 0건이었습니다.
 
-### 재현 방법
+### Airflow로 두 회차를 한 번에 검증하기
+
+기존 3차시 명령은 Airflow 없이 실행할 수 있습니다. [수동 DAG](dags/retail_replay.py)는 같은 Python 코드를 다음 순서로 호출합니다. 화살표는 앞 작업이 성공해야 다음 작업이 시작된다는 뜻입니다.
+
+```mermaid
+flowchart LR
+    A[첫 전송] --> B[수신 및 건수 확인] --> C[같은 파일 재전송] --> D[수신 및 누적 건수 확인]
+```
+
+아래 [재현 방법](#재현-방법)에서 Excel, 프로젝트 가상환경, Kafka와 PostgreSQL을 먼저 준비합니다. Airflow는 별도 가상환경에서 실행합니다. 처음 한 번 설치하고 로컬 실행 기록용 DB를 초기화합니다.
+
+```bash
+python3.12 -m venv artifacts/airflow-venv
+artifacts/airflow-venv/bin/python -m pip install apache-airflow==2.11.0 --constraint https://raw.githubusercontent.com/apache/airflow/constraints-2.11.0/constraints-3.12.txt
+scripts/local-airflow db migrate
+```
+
+아래 명령을 한 번 실행하면 실제 메시지 20,000건이 별도 토픽으로 전송됩니다. 웹 서버와 스케줄러는 필요하지 않습니다.
+
+```bash
+scripts/local-airflow dags test retail_replay
+```
+
+[2026-12-16 실행 결과](docs/evidence/airflow-2026-12-16.json)에서 네 단계가 성공했습니다. 재전송 후 수신 20,000건, 고유 ID 9,804개, 정상 고유 ID 9,758개로 12월 15일의 수동 실행과 일치했습니다.
+
+각 DAG 실행은 `retail.airflow.`로 시작하는 새 토픽을 사용합니다. 실행 ID는 토픽을 구분할 때만 사용합니다. 원래 토픽 `retail.events.v1`의 건수와 섞이지 않습니다. 실행할 때마다 Kafka와 PostgreSQL에 별도 실험 데이터가 누적됩니다. 검증 기준은 UCI 원본 첫 10,000행에 맞춰져 있습니다.
+
+## 로컬 확장 계획
+
+아래는 클라우드 없이 한 대의 컴퓨터에서 단계별로 확장할 **목표 구조**입니다. 초록색은 3차시와 추가 Airflow 실험에서 검증한 범위이고 회색은 앞으로 연결할 구성입니다. 실선은 데이터가 이동하는 방향입니다. 점선의 문구는 작업 실행과 지표 수집을 구분합니다.
+
+```mermaid
+flowchart TD
+    X["Excel → JSONL"] --> P["Python Producer"]
+    G["모의 거래 생성기"] --> P
+    P --> K["Kafka"]
+    K --> C["Python Consumer"]
+    C --> R[("PostgreSQL<br/>수신 이력·고유 거래")]
+    R --> B["Spark 배치"]
+    B --> BR["Bronze Parquet<br/>수신 원본"]
+    B --> RE["Rejected Parquet<br/>제외 행과 사유"]
+    B --> SI["Silver Parquet<br/>정제 거래"]
+    SI --> GO["Gold Parquet<br/>일별·상품별 집계"]
+    GO --> M[("PostgreSQL<br/>배치 집계 표")]
+    M --> MB["Metabase<br/>매출·취소 분석"]
+    K --> S["Spark Structured Streaming"]
+    S --> T[("PostgreSQL<br/>실시간 집계 표")]
+    T --> MB
+    A["Airflow 수동 DAG"] -. 파일 전송 실행 .-> P
+    A -. 수신 및 검증 .-> C
+    A -. 향후 배치 실행 .-> B
+    K -. 처리 지연 지표 .-> PM["Prometheus"]
+    R -. DB 상태 지표 .-> PM
+    PM --> GF["Grafana<br/>운영 대시보드"]
+    classDef current fill:#dcfce7,stroke:#15803d,color:#143522
+    classDef planned fill:#f1f5f9,stroke:#64748b,color:#1e293b
+    class X,P,K,C,R,A current
+    class G,B,BR,RE,SI,GO,M,MB,S,T,PM,GF planned
+```
+
+### 단계별로 확인할 질문
+
+| 순서 | 추가할 구성 | 검증할 내용 |
+|---|---|---|
+| 1 | Airflow | 파일 전송 → 수신 저장 → 건수 검증을 한 번의 수동 실행으로 관리하고, 실패한 작업을 다시 실행해도 고유 건수가 유지되는지 확인합니다. |
+| 2 | Spark 배치와 Parquet | 수신 이력에서 원본·제외·정제·집계 결과를 나눠 저장하고, 같은 입력을 다시 처리해도 일별 합계가 유지되는지 대조합니다. |
+| 3 | PostgreSQL 분석용 테이블과 Metabase | 집계 결과를 갱신하는 중에도 대시보드에서 일별 매출과 취소 금액을 조회할 수 있는지 확인합니다. |
+| 4 | Prometheus와 Grafana | 지표 수집기를 연결하고 Consumer가 멈췄을 때 미처리 메시지 수가 늘어나는지, 재시작 후 언제 해소되는지 측정합니다. |
+| 5 | 거래 생성기와 Spark Structured Streaming | 새 거래를 계속 발생시키면서 같은 구간의 실시간 집계와 배치 집계를 비교합니다. 네트워크 단절과 장시간 부하도 별도로 실험합니다. |
+
+**실행 관리**는 Airflow 수동 DAG로 시작합니다. 파일 한 묶음처럼 끝이 있는 작업을 순서대로 실행하고 로그를 남깁니다. Kafka와 향후 상시 스트리밍 프로그램은 별도 서비스로 유지합니다.
+
+**집계 기준**은 두 경로에서 동일하게 적용합니다. 배치와 실시간 결과는 각각 별도 테이블에 기록하고 같은 기간의 두 금액을 합산하지 않습니다. 원본에서 내용이 같은 행을 별개 구매로 볼지 결정하기 전까지는 고유 ID 기준 금액을 잠정 집계로 표시합니다.
+
+**로컬 운영**은 실습 목적에 따라 분석·모니터링 서비스를 선택해서 켜는 방향입니다. 현재 [Compose 파일](compose.yaml)에는 Kafka와 PostgreSQL만 정의되어 있습니다. 전체 서비스를 동시에 실행할 때의 자원 사용량은 아직 측정하지 않았습니다.
+
+## 재현 방법
 
 Python 3.12, Docker Compose v2 이상, OpenSSL이 있는 로컬 환경에서 저장소 루트 기준으로 실행합니다. 원본이 없으면 아래 2차시 수집 명령으로 data/Online Retail.xlsx를 먼저 준비합니다. 해당 단계의 예전 ID는 Kafka에서 사용하지 않습니다.
 
@@ -63,14 +145,11 @@ scripts/local-compose stop
 
 ---
 
-## 2차시 · 아래는 당시 수집 방식과 실행 기록입니다
+## 2차시 수집 기록
 
+2026-12-12에는 UCI 공개 파일을 읽고 첫 10,000행을 JSONL로 저장한 다음 수집 로그·공개 샘플·데이터 명세서를 남겼습니다. 아래 기록과 그림은 당시 기준입니다. [1차시 구상안](docs/SESSION1_PROPOSAL.md)과 [3차시 실행 경로](#현재-실행-경로)도 비교할 수 있습니다.
 
-거래·취소 기록을 수집·정제하고, 재전송·재처리해도 날짜·국가·상품별 금액이 중복 반영되지 않는 배치 파이프라인을 목표로 합니다.
-
-**2차시 제출 범위:** UCI 공개 파일 읽기 → 첫 10,000행 JSONL 저장 → 수집 로그·공개 샘플·데이터 명세서. 2026-12-12에 이 경로를 실제 실행했습니다. AWS·Docker·Kafka는 이번 실행에 사용하지 않았습니다. [1차시 구상안](docs/SESSION1_PROPOSAL.md)은 별도로 보존합니다.
-
-## 데이터와 저장 샘플
+### 데이터와 저장 샘플
 
 - 출처: [UCI Online Retail](https://archive.ics.uci.edu/dataset/352/online%2Bretail), 영국 소매업체의 2010-12-01~2011-12-09 거래·취소 541,909행.
 - 이용 조건: Chen, D. (2015), [DOI](https://doi.org/10.24432/C5BW33), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). 필드 이름·표현 변환은 [데이터 명세서](docs/data-spec.md)에 기록합니다.
@@ -95,7 +174,7 @@ scripts/local-compose stop
 
 수량 1 × 단가 2.51 = £2.51인 판매 기록입니다. 수집 단계에서는 수량·단가를 문자열로 보관합니다. 숫자 검사·정제는 후속 처리 범위입니다.
 
-## 실행 환경과 명령
+### 실행 환경과 명령
 
 실제 확인 환경은 macOS 15.2 ARM64, Python **3.12.15**, openpyxl **3.1.5**입니다. Python 프로그램이 Excel을 읽어 파일을 쓰며 별도 서버는 필요하지 않습니다. 최초 패키지 설치·원본 다운로드에는 인터넷이 필요합니다.
 
@@ -118,7 +197,7 @@ ZIP이 없으면 공식 파일을 다운로드하고, 있으면 재사용합니�
 | `artifacts/session2-collection.json` | 이번 실행 요약 로그, Git 제외 |
 | `docs/evidence/collection-2026-12-12.json` | 제출용으로 복사한 작은 실제 실행 로그 |
 
-## 이번 실제 실행 결과
+### 2차시 실제 실행 결과
 
 [실행 로그 원문](docs/evidence/collection-2026-12-12.json) 기준입니다. 로그의 시각은 UTC입니다.
 
@@ -139,9 +218,9 @@ ZIP이 없으면 공식 파일을 다운로드하고, 있으면 재사용합니�
 
 저장 줄 수와 로그 건수를 대조했고 공개 샘플이 실제 저장 행과 같은지 확인했습니다. 재생성한 전체 JSONL의 SHA-256은 기존과 동일합니다. 이번에는 Spark·DB 전체 파이프라인을 재실행하지 않았습니다.
 
-## 아키텍처 · 이번 실행 경로와 후속 범위
+### 2차시 당시의 아키텍처
 
-**초록색은 이번에 실제 실행한 수집 경로**, 회색은 이번 실행에서 수행하지 않은 배치 경로입니다. 화살표는 데이터 전달·변환·저장을 뜻합니다. Kafka 이후는 향후 연동할 경로이며 이번 제출 코드에는 포함하지 않았습니다.
+초록색은 2차시 실제 수집 경로입니다. 회색은 당시 실행하지 않은 단계로, 기존 Spark·DuckDB 구상을 포함합니다. 화살표는 데이터 전달·변환·저장을 뜻합니다.
 
 ```mermaid
 flowchart LR
@@ -161,9 +240,9 @@ flowchart LR
 
 이번 수집은 Python·openpyxl로 Excel을 읽고 JSONL에 저장합니다. JSONL은 한 줄에 JSON 객체 하나인 파일 형식으로 다음 Kafka 세션에서 각 줄을 메시지로 사용하기 쉽습니다. 필수 수집 실행에는 Kafka·Spark·Airflow·DB를 추가하지 않았습니다. 기존 발표의 기술 계획을 교체한 것은 아니며 이번 실행 범위를 분리한 것입니다.
 
-멘토 피드백의 스트리밍·PostgreSQL·BI는 후속 고도화 계획입니다. 반복 수집·중단 지점부터 이어받기·새 스트리밍 구현은 이번 완료 항목에 포함하지 않습니다. 준비를 다시 실행하면 원본을 처음부터 읽어 같은 결과를 재생성합니다.
+2차시 수집기를 다시 실행하면 원본을 처음부터 읽어 같은 결과를 재생성합니다. 3차시에는 별도 전송 경로에서 PostgreSQL에 진행 위치를 기록하고, Kafka 전송과 수신을 중단한 지점부터 재개했습니다.
 
-## 명세서와 확인 절차
+### 명세서와 확인 절차
 
 - [데이터 명세서](docs/data-spec.md): 필드·발생·식별·품질·변환·보안·보관.
 - [수집 테스트·실행 근거](docs/SESSION2_VALIDATION.md): 성공·실패·기존 출력 보존·샘플 대조.

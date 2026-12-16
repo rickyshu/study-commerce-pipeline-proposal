@@ -1,0 +1,42 @@
+{
+  "command": "scripts/local-airflow dags test retail_replay",
+  "status": "success",
+  "tasks": {
+    "send_first": {
+      "topic": "retail.airflow.4ae1718a5c0c4f3afd1a",
+      "confirmed": 10000,
+      "received": 0,
+      "unique_ids": 0,
+      "rejected": 0,
+      "accepted_unique": 0,
+      "conflicts": 0
+    },
+    "consume_first": {
+      "topic": "retail.airflow.4ae1718a5c0c4f3afd1a",
+      "confirmed": 10000,
+      "received": 10000,
+      "unique_ids": 9804,
+      "rejected": 46,
+      "accepted_unique": 9758,
+      "conflicts": 0
+    },
+    "send_second": {
+      "topic": "retail.airflow.4ae1718a5c0c4f3afd1a",
+      "confirmed": 20000,
+      "received": 10000,
+      "unique_ids": 9804,
+      "rejected": 46,
+      "accepted_unique": 9758,
+      "conflicts": 0
+    },
+    "consume_second": {
+      "topic": "retail.airflow.4ae1718a5c0c4f3afd1a",
+      "confirmed": 20000,
+      "received": 20000,
+      "unique_ids": 9804,
+      "rejected": 92,
+      "accepted_unique": 9758,
+      "conflicts": 0
+    }
+  }
+}
